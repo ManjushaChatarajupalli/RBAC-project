@@ -1,0 +1,222 @@
+# 🔐 RBAC System — Role-Based Access Control
+
+A full-stack authentication and authorization system built with React.js, Node.js, Express, and PostgreSQL.
+
+---
+
+## 📁 Folder Structure
+
+```
+rbac-app/
+├── backend/
+│   ├── config/
+│   │   └── db.js               ← MySQL connection pool
+│   ├── controllers/
+│   │   ├── authController.js   ← Register, Login, Forgot/Reset Password, Logout
+│   │   └── userController.js   ← Profile, Dashboard Stats, User CRUD
+│   ├── middleware/
+│   │   ├── auth.js             ← JWT verify (authenticate) + role check (authorize)
+│   │   └── validate.js         ← Input validation rules (express-validator)
+│   ├── routes/
+│   │   ├── auth.js             ← /api/auth/* routes
+│   │   └── users.js            ← /api/users/* routes
+│   ├── utils/
+│   │   └── email.js            ← Nodemailer email sender
+│   ├── .env.example            ← Environment variable template
+│   ├── package.json
+│   └── server.js               ← Express app entry point
+│
+├── frontend/
+│   ├── public/
+│   │   └── index.html          ← HTML shell React mounts into
+│   └── src/
+│       ├── components/
+│       │   ├── auth/
+│       │   │   └── ProtectedRoute.jsx  ← Route guard (checks login + role)
+│       │   └── layout/
+│       │       ├── AppLayout.jsx       ← Wraps all authenticated pages
+│       │       ├── Navbar.jsx          ← Top bar with user info + logout
+│       │       └── Sidebar.jsx         ← Role-filtered navigation menu
+│       ├── context/
+│       │   └── AuthContext.js          ← Global auth state (user, login, logout)
+│       ├── pages/
+│       │   ├── Login.jsx               ← Login form
+│       │   ├── Register.jsx            ← Registration with role picker
+│       │   ├── ForgotPassword.jsx      ← Request reset + Reset password pages
+│       │   ├── Dashboard.jsx           ← Analytics (Admin + Manager)
+│       │   ├── Profile.jsx             ← User profile (all roles)
+│       │   ├── UserManagement.jsx      ← User CRUD table (Admin only)
+│       │   ├── Students.jsx            ← Student records (Admin + Instructor)
+│       │   ├── Roles.jsx               ← Role info page (Admin only)
+│       │   └── Unauthorized.jsx        ← 403 page
+│       ├── services/
+│       │   └── api.js                  ← Axios client with interceptors
+│       ├── styles/
+│       │   └── global.css              ← Design system + all component styles
+│       ├── App.js                      ← Route definitions
+│       └── index.js                    ← React entry point
+│
+└── database/
+    └── schema.sql              ← All tables + seed data
+```
+
+---
+
+## 🚀 Project Setup
+
+### Prerequisites
+- Node.js v16+
+- PostgreSQL 14+
+- npm or yarn
+
+### Step 1 — Database Setup
+```bash
+# Login to PostgreSQL
+psql -U postgres
+
+# Inside psql shell:
+CREATE DATABASE rbac_system;
+\q
+
+# Run schema file
+psql -U postgres -d rbac_system -f database/schema.sql
+```
+This creates 4 tables (roles, users, sessions, login_history) and seeds:
+4 default roles: admin, manager, instructor, student
+1 default admin account: admin@rbac.com / Admin@123
+
+### Step 2 — Backend Setup
+```bash
+cd backend
+npm install
+cp .env.example .env
+# Edit .env with your DB credentials and email settings
+npm run dev
+```
+Open .env and fill in your values:
+
+envPORT=5000
+NODE_ENV=development
+
+DB_HOST=localhost
+DB_PORT=5432
+DB_USER=postgres
+DB_PASSWORD=your_postgres_password
+DB_NAME=rbac_system
+
+JWT_SECRET=some_long_random_secret_string
+JWT_EXPIRES_IN=24h
+
+EMAIL_HOST=smtp.gmail.com
+EMAIL_PORT=587
+EMAIL_USER=your_email@gmail.com
+EMAIL_PASS=your_gmail_app_password
+
+FRONTEND_URL=http://localhost:3000
+
+Backend runs on: `http://localhost:5000`
+
+### Step 3 — Frontend Setup
+```bash
+cd frontend
+npm install
+npm start
+```
+Frontend runs on: `http://localhost:3000`
+
+---
+
+## 🔌 API Documentation
+
+### Auth Routes (`/api/auth`)
+
+| Method | Endpoint | Body | Description |
+|--------|----------|------|-------------|
+| POST | `/register` | name, email, password, role | Create new account |
+| POST | `/login` | email, password | Login, returns JWT token |
+| POST | `/logout` | — (needs JWT) | Invalidate session |
+| POST | `/forgot-password` | email | Send password reset email |
+| POST | `/reset-password` | token, password | Set new password |
+
+### User Routes (`/api/users`) — All require JWT
+
+| Method | Endpoint | Roles | Description |
+|--------|----------|-------|-------------|
+| GET | `/profile` | All | Get own profile |
+| GET | `/dashboard/stats` | Admin, Manager | Analytics data |
+| GET | `/` | Admin, Instructor | List users |
+| PUT | `/:id` | Admin | Update user |
+| DELETE | `/:id` | Admin | Delete user |
+
+### Example Request (Login)
+```bash
+curl -X POST http://localhost:5000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@rbac.com","password":"Admin@123"}'
+```
+
+### Example Request (Protected Route)
+```bash
+curl http://localhost:5000/api/users/profile \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN_HERE"
+```
+
+---
+
+## 🗄️ Database Design
+
+### Tables
+
+**roles** — Defines the 4 roles and their permissions (JSON)
+
+**users** — Stores all user accounts
+- `password` is bcrypt-hashed (never plain text)
+- `role_id` is a foreign key to `roles`
+- `reset_token` + `reset_token_expires` for password reset flow
+
+**sessions** — Tracks active login sessions (JWT tracking)
+
+**login_history** — Logs every login attempt (success or failure)
+- Used for dashboard analytics
+- Tracks IP address and user agent
+
+---
+
+## 🔐 Security Features
+
+| Feature | Implementation |
+|---------|---------------|
+| Password Hashing | bcrypt with salt rounds = 10 |
+| JWT Authentication | jsonwebtoken, 24h expiry |
+| Role Authorization | Middleware-based, checked on every protected route |
+| Input Validation | express-validator on all POST routes |
+| Rate Limiting | 100 requests per 15 minutes on auth routes |
+| CORS | Restricted to frontend origin only |
+| Session Tracking | Sessions stored in DB, cleared on logout |
+
+---
+
+## 🎭 Role Access Matrix
+
+| Feature | Admin | Manager | Instructor | Student |
+|---------|-------|---------|------------|---------|
+| Login/Register | ✅ | ✅ | ✅ | ✅ |
+| Own Profile | ✅ | ✅ | ✅ | ✅ |
+| Dashboard Analytics | ✅ | ✅ | ❌ | ❌ |
+| User Management | ✅ | ❌ | ❌ | ❌ |
+| Student Records | ✅ | ❌ | ✅ | ❌ |
+| Role Management Page | ✅ | ❌ | ❌ | ❌ |
+
+---
+
+## 💡 Key Concepts Explained Simply
+
+**JWT (JSON Web Token):** Like a signed wristband at an event. The server stamps it. Every time you enter a new area (API call), staff (middleware) checks the stamp without calling headquarters (database).
+
+**bcrypt:** A one-way scrambler for passwords. "password123" becomes a 60-character mess. Even if the database is stolen, attackers can't reverse it easily.
+
+**Middleware:** Code that runs between receiving a request and sending a response. Like airport security — you pass through it before reaching your destination (the route handler).
+
+**Protected Route (React):** A wrapper component that checks "are you logged in?" before showing a page. If not → redirect to /login.
+
+**Context API:** A global whiteboard. Any React component can read user info from it without receiving it as props from parent components.
